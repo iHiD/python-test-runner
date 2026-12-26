@@ -1,0 +1,24 @@
+#! /usr/bin/env sh
+
+# Synopsis:
+# Run a student's program once.
+
+# Arguments:
+# $1: path to the folder that holds the program, which starts in main.py
+
+# The caller sets INTEROP_CALLS and INTEROP_REPLIES to the paths of two named
+# pipes, and the program's library uses them.
+
+# Output:
+# The program's output, error output and exit code.
+
+# Example:
+# INTEROP_CALLS=/tmp/calls INTEROP_REPLIES=/tmp/replies ./bin/run-program.sh path/to/program/folder/
+
+if [ -z "$1" ]; then
+    echo "usage: run-program.sh path/to/program/folder/" >&2
+    exit 1
+fi
+
+cd "$1" || exit 1
+exec /usr/bin/env python3 main.py

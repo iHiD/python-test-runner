@@ -50,6 +50,16 @@ This will build the Docker image and run the test runner for the given exercise.
 You will need both Docker and a local clone of the track's content repo.
 
 
+## Running a Program
+
+`bin/run-program.sh <path/to/program/dir/>` runs `main.py` in that folder once, with the folder as the working directory.
+It is for a program that talks to a caller over two named pipes.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the pipes' paths before it starts the script, and the program's library uses them.
+The program's output, error output and exit code are the same as with `python3 main.py`.
+
+`test/test_run_program.py` stands in for the caller, and runs the program in `test/program-maze`.
+
+
 ## Captured `stdout`
 
 `runner/capture.py` associates unittest prints with the test or subtest that
