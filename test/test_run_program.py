@@ -9,7 +9,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = Path(__file__).with_name("program-maze")
-LAUNCHED = "@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout"
+LAUNCHED = "@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors"
 
 
 def run_program(replies, main=None):
@@ -83,6 +83,47 @@ def test_the_exit_code_is_the_programs():
 def test_a_syntax_error_is_reported_as_python_reports_it():
     calls, _, stderr, returncode = run_program([], main="from maze import *\n\nmove(\n")
 
-    assert calls == [LAUNCHED]
-    assert "SyntaxError" in stderr
+    raw = '  File "main.py", line 3\\n    move(\\n        ^\\nSyntaxError: \'(\' was never closed'
+    assert calls == [LAUNCHED, f"@error_raised\tsyntax\t3\tSyntaxError\t'(' was never closed\tfile\tmain.py\tstart_column\t5\traw\t{raw}"]
+    assert stderr.endswith("SyntaxError: '(' was never closed\n")
     assert returncode == 1
+
+
+def test_an_exception_is_sent_with_the_places_in_main_py_that_led_to_it():
+    main = "from maze import *\n\ndef walk(steps):\n    move()\n    return 10 // steps\n\ndef start():\n    return walk(0)\n\nstart()\n"
+    calls, _, stderr, returncode = run_program(["ok", "ok"], main=main)
+
+    error = calls[3].split("\t")
+    assert calls[:3] == [LAUNCHED, "program_started\t1", "move\t4"]
+    assert error[:7] == ["@error_raised", "runtime", "5", "ZeroDivisionError", "division by zero", "file", "main.py"]
+    assert error[7:13] == ["start_column", "12", "end_line", "5", "end_column", "23"]
+    assert error[13] == "raw"
+    assert error[14].startswith('Traceback (most recent call last):\\n  File "main.py", line 10, in <module>')
+    assert calls[4:] == ["@error_frame_added\t5\tmain.py\twalk", "@error_frame_added\t8\tmain.py\tstart",
+                         "@error_frame_added\t10\tmain.py\t"]
+    assert "run_program.py" not in stderr
+    assert stderr.endswith("ZeroDivisionError: division by zero\n")
+    assert returncode == 1
+
+
+def test_an_exception_in_the_library_is_placed_on_the_line_of_main_py_that_called_it():
+    calls, _, _, returncode = run_program(["ok"], main="import interop\n\ninterop.exec(1)\n")
+
+    error = calls[2].split("\t")
+    assert error[:4] == ["@error_raised", "runtime", "3", "TypeError"]
+    assert "start_column" not in error
+    assert calls[3:] == ["@error_frame_added\t3\tmain.py\t"]
+    assert returncode == 1
+
+
+def test_a_field_with_a_tab_or_a_new_line_is_escaped():
+    calls, _, _, _ = run_program([], main='raise ValueError("a\\tb\\nc\\\\d")\n')
+
+    assert calls[1].split("\t")[4] == "a\\tb\\nc\\\\d"
+
+
+def test_a_failed_call_and_an_exit_send_no_error():
+    failed, _, _, _ = run_program(["ok", "ok\ttrue", "error\thit_wall"])
+    exited, _, _, _ = run_program([], main="raise SystemExit(7)\n")
+
+    assert not [call for call in failed + exited if call.startswith("@error")]

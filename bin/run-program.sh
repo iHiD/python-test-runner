@@ -20,12 +20,14 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+bin="$(cd "$(dirname "$0")" && pwd)"
+
 # The program inherits this open end of the calls pipe, so a caller that reads
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors\n' >&9
 fi
 
 cd "$1" || exit 1
-exec /usr/bin/env python3 main.py
+exec /usr/bin/env python3 "$bin/run_program.py"
