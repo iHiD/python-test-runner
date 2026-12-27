@@ -57,7 +57,38 @@ It is for a program that talks to a caller over two named pipes.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the pipes' paths before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are the same as with `python3 main.py`.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+### Errors (`programs.structured_errors`)
+
+`bin/run_program.py` runs `main.py`.
+When the program has a syntax error or raises an exception that nothing catches, it sends an `error_raised` event on the calls pipe.
+Python still prints the error to the error output, and the program exits with code 1.
+The event's fields are the kind (`syntax` or `runtime`), the line of `main.py`, the exception's class and its message.
+After those come pairs of a name and a value:
+
+| Name | Sent for | Value |
+|---|---|---|
+| `file` | Every error | `main.py` |
+| `start_column`, `end_line`, `end_column` | A syntax error, and an exception raised by a line of `main.py` itself | Where the error is on the line, counted from 1, with the end column just after the last character |
+| `raw` | Every error | The text Python prints, without the folder the program is in |
+
+After an exception, an `error_frame_added` event follows for each place in `main.py` that was running, innermost first.
+Its fields are the line, the file and the function, which is empty at the top level.
+If an exception is raised in another file, such as the program's library, the line is the place in `main.py` that led there.
+
+```
+@error_raised	syntax	4	SyntaxError	invalid syntax	file	main.py	start_column	13	end_line	4	end_column	14	raw	  File "main.py", line 4\n    if can_move(:\n                ^\nSyntaxError: invalid syntax
+```
+
+```
+@error_raised	runtime	4	ZeroDivisionError	division by zero	file	main.py	start_column	12	end_line	4	end_column	23	raw	Traceback (most recent call last):\n  File "main.py", line 10, in <module>\n...
+@error_frame_added	4	main.py	steps_left
+@error_frame_added	8	main.py	walk
+@error_frame_added	10	main.py	
+```
+
+A program that calls `sys.exit`, or that the library stops after a failed call, sends no error.
 
 `test/test_run_program.py` stands in for the caller, and runs the program in `test/program-maze`.
 
