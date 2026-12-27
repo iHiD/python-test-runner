@@ -57,6 +57,8 @@ It is for a program that talks to a caller over two named pipes.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the pipes' paths before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are the same as with `python3 main.py`.
 
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+
 `test/test_run_program.py` stands in for the caller, and runs the program in `test/program-maze`.
 
 

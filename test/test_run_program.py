@@ -9,6 +9,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = Path(__file__).with_name("program-maze")
+LAUNCHED = "@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout"
 
 
 def run_program(replies, main=None):
@@ -44,7 +45,8 @@ def run_program(replies, main=None):
             *lines, unread = (unread + chunk).split(b"\n")
             for line in lines:
                 calls.append(line.decode())
-                os.write(replies_pipe, (next(replies, "ok") + "\n").encode())
+                if not line.startswith(b"@"):
+                    os.write(replies_pipe, (next(replies, "ok") + "\n").encode())
             if finished and not chunk:
                 break
             if not chunk:
@@ -59,7 +61,7 @@ def run_program(replies, main=None):
 def test_calls_arrive_with_their_lines_and_replies_reach_the_program():
     calls, stdout, _, returncode = run_program(["ok", "ok\ttrue", "ok", "ok\tfalse", "ok"])
 
-    assert calls == ["program_started\t1", "can_move\t4", "move\t5", "can_move\t4", "turn_left\t6"]
+    assert calls == [LAUNCHED, "program_started\t1", "can_move\t4", "move\t5", "can_move\t4", "turn_left\t6"]
     assert stdout == "Starting\nFinished\n"
     assert returncode == 0
 
@@ -67,7 +69,7 @@ def test_calls_arrive_with_their_lines_and_replies_reach_the_program():
 def test_a_failed_call_stops_the_program():
     calls, stdout, _, returncode = run_program(["ok", "ok\ttrue", "error\thit_wall"])
 
-    assert calls == ["program_started\t1", "can_move\t4", "move\t5"]
+    assert calls == [LAUNCHED, "program_started\t1", "can_move\t4", "move\t5"]
     assert stdout == "Starting\n"
     assert returncode == 1
 
@@ -81,6 +83,6 @@ def test_the_exit_code_is_the_programs():
 def test_a_syntax_error_is_reported_as_python_reports_it():
     calls, _, stderr, returncode = run_program([], main="from maze import *\n\nmove(\n")
 
-    assert calls == []
+    assert calls == [LAUNCHED]
     assert "SyntaxError" in stderr
     assert returncode == 1
