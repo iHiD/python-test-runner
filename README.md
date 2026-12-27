@@ -57,9 +57,29 @@ It is for a program that talks to a caller over two named pipes.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the pipes' paths before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are the same as with `python3 main.py`.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.stdout_per_line`, separated by tabs.
 
 `test/test_run_program.py` stands in for the caller, and runs the program in `test/program-maze`.
+
+### Output (`programs.stdout_per_line`)
+
+Each `print`, and each write to `sys.stdout`, reaches the caller as a `stdout_written` event on the calls pipe, in order with the world's calls.
+The event's fields are the line of `main.py` that printed and the text.
+A print from inside a function names the line in the function, and a print from another file, such as the program's library, names the line in `main.py` that led there.
+The text goes to the pipe in place of the program's output.
+
+```
+@stdout_written	7	start\n
+@stdout_written	4	walking\n
+move	5
+@stdout_written	9	a\n
+turn_left	9
+@stdout_written	9	b\n
+```
+
+`bin/run-program.sh` puts `program/` on `PYTHONPATH`, so Python runs `program/sitecustomize.py` before `main.py`.
+It starts `program/stdout_per_line.py`, which puts its own object in place of `sys.stdout`, and its own `print`, so that a `print` with several arguments is sent as one event.
+A print to another file, a write to `sys.stdout.buffer` or to file descriptor 1, and a subprocess's output still go to the program's output.
 
 
 ## Captured `stdout`
