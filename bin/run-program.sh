@@ -24,8 +24,12 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' >&9
 fi
 
+# Python runs program/sitecustomize.py before main.py, and it sends each line
+# of main.py that runs to the caller.
+program_dir="$(cd "$(dirname "$0")/../program" && pwd)"
+
 cd "$1" || exit 1
-exec /usr/bin/env python3 main.py
+PYTHONPATH="${program_dir}" exec /usr/bin/env python3 main.py
