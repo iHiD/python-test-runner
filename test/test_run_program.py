@@ -9,7 +9,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = Path(__file__).with_name("program-maze")
-LAUNCHED = "@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors"
+LAUNCHED = "@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\tprograms.structured_errors\tprograms.stdout_per_line"
 TRACE_EVENTS = ("@line_started\t", "@variable_changed\t", "@lines_stopped\t")
 
 
@@ -66,16 +66,19 @@ def without_lines(calls):
 def test_calls_arrive_with_their_lines_and_replies_reach_the_program():
     calls, stdout, _, returncode = run_program(["ok", "ok\ttrue", "ok", "ok\tfalse", "ok"])
 
-    assert without_lines(calls) == [LAUNCHED, "program_started\t1", "can_move\t4", "move\t5", "can_move\t4", "turn_left\t6"]
-    assert stdout == "Starting\nFinished\n"
+    assert without_lines(calls) == [
+        LAUNCHED, "program_started\t1", "@stdout_written\t3\tStarting\\n",
+        "can_move\t4", "move\t5", "can_move\t4", "turn_left\t6", "@stdout_written\t7\tFinished\\n",
+    ]
+    assert stdout == ""
     assert returncode == 0
 
 
 def test_a_failed_call_stops_the_program():
     calls, stdout, _, returncode = run_program(["ok", "ok\ttrue", "error\thit_wall"])
 
-    assert without_lines(calls) == [LAUNCHED, "program_started\t1", "can_move\t4", "move\t5"]
-    assert stdout == "Starting\n"
+    assert without_lines(calls) == [LAUNCHED, "program_started\t1", "@stdout_written\t3\tStarting\\n", "can_move\t4", "move\t5"]
+    assert stdout == ""
     assert returncode == 1
 
 
@@ -199,3 +202,38 @@ def test_lines_stop_being_sent_after_ten_thousand():
     assert len([call for call in calls if call.startswith("@line_started")]) == 10_000
     assert calls[-2:] == ["@lines_stopped\t4", "turn_left\t5"]
     assert returncode == 0
+
+
+def test_a_print_from_a_function_names_the_line_inside_the_function():
+    main = "from maze import *\n\ndef walk():\n    print('walking')\n    move()\n\nwalk()\n"
+    calls, _, _, _ = run_program(["ok"], main=main)
+
+    assert without_lines(calls) == [LAUNCHED, "program_started\t1", "@stdout_written\t4\twalking\\n", "move\t5"]
+
+
+def test_two_prints_on_one_line_are_sent_whole_and_in_order():
+    main = "from maze import *\n\nprint('a', 1, sep='\\t'); move(); print('b', end='')\n"
+    calls, _, _, _ = run_program(["ok"], main=main)
+
+    assert without_lines(calls) == [LAUNCHED, "program_started\t1", "@stdout_written\t3\ta\\t1\\n", "move\t3", "@stdout_written\t3\tb"]
+
+
+def test_a_write_to_sys_stdout_is_sent_with_its_line():
+    main = "import sys\nfrom maze import *\n\nsys.stdout.write('one\\\\two')\n"
+    calls, stdout, _, _ = run_program([], main=main)
+
+    assert without_lines(calls) == [LAUNCHED, "program_started\t2", "@stdout_written\t4\tone\\\\two"]
+    assert stdout == ""
+
+
+def test_output_the_runner_cant_see_stays_on_the_programs_output():
+    main = (
+        "import os, subprocess, sys\nfrom maze import *\n\n"
+        "print('to stderr', file=sys.stderr)\nsys.stdout.buffer.write(b'bytes\\n')\nsys.stdout.buffer.flush()\n"
+        "os.write(1, b'fd\\n')\nsubprocess.run(['echo', 'child'])\n"
+    )
+    calls, stdout, stderr, _ = run_program([], main=main)
+
+    assert without_lines(calls) == [LAUNCHED, "program_started\t2"]
+    assert stdout == "bytes\nfd\nchild\n"
+    assert stderr == "to stderr\n"
