@@ -14,7 +14,7 @@ COPY . /opt/test-runner
 
 # Compile the runner to bytecode now, so runs don't compile it. The
 # checked-hash files stay valid however the file times change.
-RUN python3 -m compileall -q --invalidation-mode=checked-hash /opt/test-runner/runner /opt/test-runner/bin
+RUN python3 -m compileall -q --invalidation-mode=checked-hash /opt/test-runner/runner /opt/test-runner/bin /opt/test-runner/program
 
 # Run pytest once on a dummy test so it caches its assertion-rewritten copies
 # of the installed plugins (such as pytest-subtests), which compileall can't make.

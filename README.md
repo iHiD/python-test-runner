@@ -57,7 +57,13 @@ It is for a program that talks to a caller over two named pipes.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the pipes' paths before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are the same as with `python3 main.py`.
 
-`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
+
+While the program runs, the runner sends each line of `main.py` before it runs, as `@line_started` and the line.
+After a line has run, the runner sends each variable the line changed, as `@variable_changed`, the line, the name and the value as Python's `repr` shows it, cut to 100 characters.
+A function's parameters are sent on its `def` line, and the changes made by a function's last line are sent as it returns.
+After 10,000 lines the runner sends `@lines_stopped` and the line, and the program carries on without being traced.
+`program/sitecustomize.py` starts the tracing, because `bin/run-program.sh` puts `program/` on `PYTHONPATH`, and `program/trace_lines.py` does the work with `sys.settrace`.
 
 ### Errors (`programs.structured_errors`)
 
